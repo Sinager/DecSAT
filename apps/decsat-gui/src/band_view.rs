@@ -459,6 +459,19 @@ pub fn badge(s: &VfoSettings, st: Option<&VfoStatus>) -> String {
             Some(g) if !g.searching => "GMR2 · no lock".into(),
             _ => "GMR2 searching".into(),
         },
+        // "NBIOT 901-98 · 10.4 dB": the network (else the cell) and Es/N0.
+        DecoderKind::Nbiot => match &st.nbiot {
+            Some(n) if n.locked => {
+                let plmn = n.sib1.as_ref().and_then(|s| s.plmns.first());
+                format!(
+                    "NBIOT {} · {:.1} dB",
+                    plmn.map_or_else(|| format!("PCI {}", n.pci.unwrap_or(0)), |p| p.to_string()),
+                    n.es_n0_db
+                )
+            }
+            Some(n) if !n.searching => "NBIOT · no lock".into(),
+            _ => "NBIOT searching".into(),
+        },
         // "STDC LES 112 · 15.3 dB": the station (or the last frame's
         // number, until a Bulletin Board names it) and Es/N0.
         DecoderKind::Stdc => match &st.stdc {

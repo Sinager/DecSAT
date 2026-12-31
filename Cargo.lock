@@ -763,6 +763,7 @@ dependencies = [
  "decsat-ip",
  "decsat-mod",
  "decsat-modem",
+ "decsat-nbiot",
  "decsat-stdc",
  "decsat-ts",
  "num-complex",
@@ -881,6 +882,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "decsat-nbiot"
+version = "1.22.2"
+dependencies = [
+ "decsat-core",
+ "num-complex",
+ "rustfft",
+ "serde",
+]
+
+[[package]]
 name = "decsat-opus-sys"
 version = "1.22.2"
 dependencies = [
@@ -900,6 +911,7 @@ dependencies = [
  "decsat-io",
  "decsat-mod",
  "decsat-modem",
+ "decsat-nbiot",
  "decsat-ts",
  "getrandom 0.3.4",
  "hmac",

@@ -289,6 +289,8 @@ pub fn show(ui: &mut Ui, inp: &SideInput, new_decoder: &mut DecoderKind) -> Vec<
         aero_card(ui, &st, vfo_rf, v.id);
     } else if v.settings.decoder == DecoderKind::Gmr2 {
         gmr2_card(ui, &st, vfo_rf);
+    } else if v.settings.decoder == DecoderKind::Nbiot {
+        crate::nbiot_card::show(ui, &st, vfo_rf);
     } else if v.settings.decoder == DecoderKind::Stdc {
         stdc_card(ui, &st, vfo_rf);
     } else {
@@ -6096,14 +6098,14 @@ const HEALTH_OK: Color32 = Color32::from_rgb(110, 220, 110);
 const HEALTH_WARN: Color32 = Color32::from_rgb(240, 200, 80);
 const HEALTH_BAD: Color32 = Color32::from_rgb(230, 110, 110);
 /// Clear of the side panel's scroll bar, which egui floats over the content.
-const RIGHT_PAD: f32 = 6.0;
+pub(crate) const RIGHT_PAD: f32 = 6.0;
 
 /// A card's title bar, as the DVB card has it: the name in the mode's colour
 /// on a tint of it, ruled underneath, with the space-segment frequency and
 /// the symbol rate at the right. `width_hz` stands in for a symbol rate
 /// there is none of (an analogue mode's bandwidth); `exact` is whether the
 /// frequency is the carrier's as measured (else it is shown grey).
-fn title_bar(
+pub(crate) fn title_bar(
     ui: &mut Ui,
     title: &str,
     colour: Color32,
@@ -6199,6 +6201,7 @@ fn mode_title(decoder: DecoderKind) -> &'static str {
         DecoderKind::Bgan => "Inmarsat BGAN",
         DecoderKind::Aero => "Inmarsat Aero",
         DecoderKind::Gmr2 => "Inmarsat GMR-2+",
+        DecoderKind::Nbiot => "NB-IoT",
         DecoderKind::Stdc => "Inmarsat-C",
         DecoderKind::PskSymbols => "PSK",
         DecoderKind::Tdma => "TDMA",
@@ -7393,7 +7396,7 @@ fn aero_card(ui: &mut Ui, st: &VfoStatus, vfo_rf: Option<f64>, id: VfoId) {
 }
 
 /// A link margin's colour: red below 0 dB, amber within 1 dB, else green.
-fn margin_colour(margin: Option<f32>) -> Color32 {
+pub(crate) fn margin_colour(margin: Option<f32>) -> Color32 {
     match margin {
         Some(m) if m < 0.0 => HEALTH_BAD,
         Some(m) if m < 1.0 => HEALTH_WARN,

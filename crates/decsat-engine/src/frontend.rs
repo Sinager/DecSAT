@@ -19,6 +19,7 @@ use decsat_core::Iq;
 use decsat_io::IqSource;
 
 use crate::carriers::{Carrier, detect_receiver_carriers, resolve_narrow};
+use crate::nbiot_finder::Finder;
 use crate::spectrum::Spectrum;
 use crate::vfo::{self, VfoHandle, VfoId, VfoSettings, VfoStatus};
 use crate::zoom::{self, Zoom, ZoomRow};
@@ -382,6 +383,11 @@ fn run(mut source: Box<dyn IqSource>, opts: EngineOptions, shared: Arc<Shared>, 
     // Spectrum is optional, unlike the sample stream consumed by the VFOs.
     // A bounded 1-slot queue ensures that a slow FFT never holds the receiver.
     let fft_size = Arc::new(AtomicUsize::new(opts.fft_size));
+    // NB-IoT carriers, looked for by their synchronisation signals.
+    let (nbiot, mut nbiot_tap) = Finder::start(rate, {
+        let shared = Arc::clone(&shared);
+        move || shared.front.lock().unwrap().spectrum_db.clone()
+    });
     // Each block goes with where it starts in the source (samples), so the
     // worker knows when one was skipped.
     let (spectrum_tx, spectrum_rx) = mpsc::sync_channel::<(u64, Arc<Vec<Iq>>)>(1);
@@ -394,7 +400,15 @@ fn run(mut source: Box<dyn IqSource>, opts: EngineOptions, shared: Arc<Shared>, 
             .name("decsat-spectrum".into())
             .spawn(move || {
                 crate::thread_priority::set_display_priority();
-                run_spectrum(spectrum_rx, shared, rate, fft_size, snr, rows_per_sec)
+                run_spectrum(
+                    spectrum_rx,
+                    shared,
+                    rate,
+                    fft_size,
+                    snr,
+                    rows_per_sec,
+                    &nbiot,
+                )
             })
             .expect("spawning spectrum thread")
     };
@@ -521,6 +535,9 @@ fn run(mut source: Box<dyn IqSource>, opts: EngineOptions, shared: Arc<Shared>, 
             h.offer(&block, block_start_s);
         }
         let _ = spectrum_tx.try_send((source_samples - block_len as u64, Arc::clone(&block)));
+        if let Some(t) = &mut nbiot_tap {
+            t.offer(source_samples - block_len as u64, &block);
+        }
 
         let used = t0.elapsed().as_secs_f64() / (block_len as f64 / rate);
         load = 0.9 * load + 0.1 * used as f32;
@@ -547,6 +564,7 @@ fn run_spectrum(
     fft_size: Arc<AtomicUsize>,
     carrier_snr_db: f32,
     rows_per_sec: f64,
+    nbiot: &Finder,
 ) {
     // A row every `hop` samples, counted through the blocks, so the rows are
     // evenly spaced in time whatever the block length.
@@ -685,6 +703,7 @@ fn run_spectrum(
                     resolve_narrow(&mut found, &f.compute_max(&block, 64), rate);
                 }
             }
+            nbiot.apply(&mut found);
             found
         });
         let burst_bands = (last_bursts.elapsed() >= Duration::from_secs(2)).then(|| {
@@ -834,7 +853,9 @@ mod tests {
         let worker = {
             let shared = Arc::clone(&shared);
             let fft = Arc::new(AtomicUsize::new(4096));
-            std::thread::spawn(move || run_spectrum(rx, shared, 1e6, fft, 6.0, 60.0))
+            std::thread::spawn(move || {
+                run_spectrum(rx, shared, 1e6, fft, 6.0, 60.0, &Finder::default())
+            })
         };
         // A tone at +250 kHz.
         for block in 0..50u64 {

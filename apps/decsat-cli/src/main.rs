@@ -275,7 +275,7 @@ enum Command {
         /// Live radios default to HackRF 2, Airspy 6, Fobos 8, SDRplay 8, Pluto 4 MS/s.
         #[arg(long)]
         rate: Option<f64>,
-        /// Decoder: id, ip, ns4, ts, dvbs, tpc, cdm600, cdm570, trunk, auto, fastlink, viterbi, cid, psk, tdma, pool, is19, bgan, aero, gmr2, stdc (Inmarsat-C), beacon, p3 (QO-100's PSK beacon).
+        /// Decoder: id, ip, ns4, ts, dvbs, tpc, cdm600, cdm570, trunk, auto, fastlink, viterbi, cid, psk, tdma, pool, is19, bgan, aero, gmr2, nbiot (NB-IoT and NB-NTN), stdc (Inmarsat-C), beacon, p3 (QO-100's PSK beacon).
         #[arg(long, default_value = "id")]
         decoder: String,
         /// VFO centre relative to the capture's centre, Hz.
@@ -1157,6 +1157,7 @@ fn scan_vfo(
     let bw = match kind {
         DecoderKind::Bgan => bw.max(decsat_engine::bgan::spec::BGAN_VFO_BW),
         DecoderKind::Stdc => bw.max(STDC_VFO_BW),
+        DecoderKind::Nbiot => bw.max(decsat_engine::nbiot::VFO_BW),
         // Its own width, not the room there is: in a wider VFO the
         // receiver takes in the channels 5 kHz either side and never locks.
         DecoderKind::Aero => decsat_engine::aero::vfo_width(symbol_rate),
@@ -1186,6 +1187,10 @@ fn decoders_for(ident: &decsat_engine::Identification) -> Vec<decsat_engine::Dec
         // An Inmarsat BGAN forward carrier (its bearer's unique word found).
         Verdict::NotDvbS2 { hint } if decsat_engine::names_bgan(hint) => {
             vec![DecoderKind::Bgan]
+        }
+        // An NB-IoT carrier (its synchronisation signals found).
+        Verdict::NotDvbS2 { hint } if decsat_engine::names_nbiot(hint) => {
+            vec![DecoderKind::Nbiot]
         }
         // An Inmarsat-C TDM (its unique word found).
         Verdict::NotDvbS2 { hint } if decsat_engine::names_stdc(hint) => {
