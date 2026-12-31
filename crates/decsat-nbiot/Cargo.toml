@@ -1,0 +1,14 @@
+[package]
+name = "decsat-nbiot"
+description = "NB-IoT forward-link receiver (3GPP TS 36.211/212/213/331, with Release 17 NTN): cell search, MIB-NB, SIB1-NB and the scheduled system information"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+decsat-core = { path = "../decsat-core" }
+num-complex.workspace = true
+rustfft.workspace = true

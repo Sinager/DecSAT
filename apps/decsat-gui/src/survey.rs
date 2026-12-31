@@ -199,6 +199,8 @@ pub fn pick(ident: &Identification) -> Result<DecoderKind, Outcome> {
         Verdict::NotDvbS2 { hint } if decsat_engine::names_beacon(hint) => Ok(DecoderKind::Beacon),
         // An Inmarsat BGAN forward carrier (its bearer's unique word found).
         Verdict::NotDvbS2 { hint } if decsat_engine::names_bgan(hint) => Ok(DecoderKind::Bgan),
+        // An NB-IoT carrier (its synchronisation signals found).
+        Verdict::NotDvbS2 { hint } if decsat_engine::names_nbiot(hint) => Ok(DecoderKind::Nbiot),
         // An Inmarsat-C TDM (its unique word found).
         Verdict::NotDvbS2 { hint } if decsat_engine::names_stdc(hint) => Ok(DecoderKind::Stdc),
         // An Inmarsat Classic Aero channel (its checksums good).
@@ -232,18 +234,20 @@ pub fn vfo_width(kind: DecoderKind, bw: f64, symbol_rate: Option<f64>) -> f64 {
         DecoderKind::Bgan => bw.max(decsat_engine::bgan::spec::BGAN_VFO_BW),
         // Its own width: a wider VFO takes in the channels 5 kHz either side.
         DecoderKind::Aero => decsat_engine::aero::vfo_width(symbol_rate),
+        DecoderKind::Nbiot => bw.max(decsat_engine::nbiot::VFO_BW),
         _ => bw,
     }
 }
 
 /// The decoder has locked: DVB-S2 frames decoded; BGAN blocks decoded; an
-/// Aero channel's checksums good; a
+/// Aero channel's checksums good; an NB-IoT cell's MIB-NB read; a
 /// modem's code locked and (TPC 2964) its payload's format known.
 fn decoded(kind: DecoderKind, s: &VfoSettings, st: &VfoStatus) -> bool {
     match kind {
         DecoderKind::Dvbs2Ip | DecoderKind::Ns4 => st.fec.as_ref().is_some_and(|f| f.ok > 0),
         DecoderKind::Bgan => st.bgan.as_ref().is_some_and(|b| b.rx.blocks_ok > 0),
         DecoderKind::Aero => st.aero.as_ref().is_some_and(|a| a.crc_good > 0),
+        DecoderKind::Nbiot => st.nbiot.as_ref().is_some_and(|n| n.mib_good > 0),
         _ => Caps::of(s, st).model.is_some(),
     }
 }
@@ -846,6 +850,15 @@ mod tests {
         // …a wider one kept, and other decoders' left alone.
         assert_eq!(vfo_width(DecoderKind::Bgan, 300e3, None), 300e3);
         assert_eq!(vfo_width(DecoderKind::CdmAuto, 192e3, None), 192e3);
+    }
+
+    #[test]
+    fn an_nbiot_carrier_gets_its_decoder() {
+        let hint = "NB-IoT carrier (3GPP, OFDM, 12 × 15 kHz), cell 1 — …";
+        let mut id = bgan_ident();
+        id.verdict = Verdict::NotDvbS2 { hint: hint.into() };
+        assert_eq!(pick(&id), Ok(DecoderKind::Nbiot));
+        assert_eq!(vfo_width(DecoderKind::Nbiot, 180e3, None), 200e3);
     }
 
     #[test]

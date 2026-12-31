@@ -26,6 +26,7 @@ decsat-modem = { path = "../decsat-modem" }
 decsat-ts = { path = "../decsat-ts" }
 decsat-audio = { path = "../decsat-audio" }
 decsat-bgan = { path = "../decsat-bgan" }
+decsat-nbiot = { path = "../decsat-nbiot" }
 num-complex.workspace = true
 serde.workspace = true
 tracing.workspace = true

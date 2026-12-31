@@ -22,6 +22,7 @@ decsat-ip = { path = "../decsat-ip" }
 decsat-audio = { path = "../decsat-audio" }
 decsat-modem = { path = "../decsat-modem" }
 decsat-bgan = { path = "../decsat-bgan" }
+decsat-nbiot = { path = "../decsat-nbiot" }
 decsat-stdc = { path = "../decsat-stdc" }
 # DecAero's receiver for Inmarsat Classic Aero (same author, GPL-3), pinned
 # to a release: its channel worker runs on a VFO's baseband (`aero.rs`).

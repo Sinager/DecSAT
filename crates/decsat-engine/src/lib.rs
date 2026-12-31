@@ -20,6 +20,7 @@ pub mod floor;
 pub mod frontend;
 pub mod gmr2;
 pub mod identify;
+mod nbiot_finder;
 pub mod period;
 pub mod plan_feed;
 pub mod programme;
@@ -55,6 +56,7 @@ pub use decsat_modem::tdmfast::{FastCall, FastStats as FastTdmStats};
 pub use decsat_modem::text::{ByteTextView, TextView};
 pub use decsat_modem::tpc2964::Code as TpcCode;
 pub use decsat_modem::tpc2964::{Uw as TpcUw, parse_uw as parse_tpc_uw};
+pub use decsat_nbiot as nbiot;
 pub use demod::{Demod, LockState, PlFrame};
 pub use estimate::{BandEstimate, estimate_band};
 pub use fec::{
@@ -64,7 +66,7 @@ pub use fec::{
 pub use frontend::{Engine, EngineOptions, FrontStatus, STRONG_INPUT_DBFS, SourceState};
 pub use identify::{
     ConstellationGuess, Identification, RateSource, Verdict, identify, identify_in, names_aero,
-    names_beacon, names_bgan, names_is19, names_is19_call, names_stdc, names_tpc,
+    names_beacon, names_bgan, names_is19, names_is19_call, names_nbiot, names_stdc, names_tpc,
 };
 pub use programme::ProgrammeView;
 pub use psk::PskDemod;

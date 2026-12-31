@@ -120,6 +120,10 @@ pub enum DecoderKind {
     /// and the broadcast System Information (network, location area,
     /// neighbours, timing). Measured, not in the GMR-2 specification.
     Gmr2,
+    /// NB-IoT forward link (3GPP, 180 kHz OFDM), terrestrial or by
+    /// satellite (NB-NTN in the L band): cell search, MIB-NB, SIB1-NB and
+    /// the scheduled system information. See [`decsat_nbiot`].
+    Nbiot,
     /// Generic PSK/APSK: lock any linearly modulated carrier and write its
     /// hard-decided symbols to a `.bin` file, one byte per symbol; on BPSK
     /// and QPSK look for a convolutional code meanwhile (the Viterbi
@@ -157,7 +161,7 @@ pub enum DecoderKind {
 }
 
 impl DecoderKind {
-    pub const ALL: [DecoderKind; 36] = [
+    pub const ALL: [DecoderKind; 37] = [
         DecoderKind::Identify,
         DecoderKind::Dvbs2Ip,
         DecoderKind::Dvbs2Ts,
@@ -179,6 +183,7 @@ impl DecoderKind {
         DecoderKind::Bgan,
         DecoderKind::Aero,
         DecoderKind::Gmr2,
+        DecoderKind::Nbiot,
         DecoderKind::Stdc,
         DecoderKind::PskSymbols,
         DecoderKind::Tdma,
@@ -225,6 +230,7 @@ impl DecoderKind {
             DecoderKind::Gmr2 => {
                 "Inmarsat GMR-2+ (IsatPhone) 50 kHz carrier → sync, System Information"
             }
+            DecoderKind::Nbiot => "NB-IoT / NB-NTN (3GPP, 180 kHz) → cell, system information",
             DecoderKind::Stdc => "Inmarsat-C (STD-C) 1200 Bd TDM → frames",
             DecoderKind::PskSymbols => "Generic PSK → symbols (.bin) + code search",
             DecoderKind::Tdma => "TDMA bursts (layout, slots, terminals)",
@@ -268,6 +274,7 @@ impl DecoderKind {
             DecoderKind::Bgan => "bgan",
             DecoderKind::Aero => "aero",
             DecoderKind::Gmr2 => "gmr2",
+            DecoderKind::Nbiot => "nbiot",
             DecoderKind::Stdc => "stdc",
             DecoderKind::PskSymbols => "psk",
             DecoderKind::Tdma => "tdma",
@@ -395,6 +402,7 @@ impl DecoderKind {
                 | DecoderKind::Bgan
                 | DecoderKind::Aero
                 | DecoderKind::Gmr2
+                | DecoderKind::Nbiot
                 | DecoderKind::Stdc
         )
     }
@@ -422,6 +430,7 @@ impl DecoderKind {
             DecoderKind::Bgan => "BGAN",
             DecoderKind::Aero => "AERO",
             DecoderKind::Gmr2 => "GMR2",
+            DecoderKind::Nbiot => "NBIOT",
             DecoderKind::Stdc => "STDC",
             DecoderKind::PskSymbols => "PSK",
             DecoderKind::Tdma => "TDMA",
@@ -828,6 +837,8 @@ pub struct VfoStatus {
     pub aero: Option<crate::aero::AeroView>,
     /// Inmarsat GMR-2+: the beam, frame number and System Information.
     pub gmr2: Option<crate::gmr2::Gmr2View>,
+    /// NB-IoT: the cell, its broadcast messages and figures.
+    pub nbiot: Option<decsat_nbiot::NbiotView>,
     /// Inmarsat-C: the carrier, its frames and the log.
     pub stdc: Option<crate::stdc::StdcView>,
 }
@@ -1252,6 +1263,8 @@ enum Decoder {
     Aero(Box<crate::aero::AeroSession>),
     /// Inmarsat GMR-2+: the 50 kHz forward control carrier.
     Gmr2(Box<crate::gmr2::Gmr2Session>),
+    /// NB-IoT: one 180 kHz carrier.
+    Nbiot(Box<decsat_nbiot::NbiotSession>),
     /// Inmarsat-C: an NCS common channel or LES TDM.
     Stdc(Box<crate::stdc::StdcSession>),
     /// A satellite beacon: the receiver, and its files while recording.
@@ -1675,6 +1688,9 @@ impl Worker {
             ))),
             DecoderKind::Gmr2 => {
                 Decoder::Gmr2(Box::new(crate::gmr2::Gmr2Session::new(ddc.out_rate())))
+            }
+            DecoderKind::Nbiot => {
+                Decoder::Nbiot(Box::new(decsat_nbiot::NbiotSession::new(ddc.out_rate())))
             }
             DecoderKind::Stdc => {
                 Decoder::Stdc(Box::new(crate::stdc::StdcSession::new(ddc.out_rate())))
@@ -2126,7 +2142,9 @@ impl Worker {
                             !(id.symbol_rate.is_some_and(stdc_rate) && buf.len() < stdc_n)
                         }
                         Verdict::NotDvbS2 { hint } => {
-                            crate::names_stdc(hint) || crate::names_aero(hint)
+                            crate::names_stdc(hint)
+                                || crate::names_aero(hint)
+                                || crate::names_nbiot(hint)
                         }
                         _ => false,
                     };
@@ -2555,6 +2573,7 @@ impl Worker {
                 }
             }
             Decoder::Gmr2(g) => g.push(&self.bb),
+            Decoder::Nbiot(n) => n.push(&self.bb),
             Decoder::Stdc(c) => {
                 let tag = format!(
                     "{}-{}",
@@ -2799,6 +2818,7 @@ impl Worker {
         st.bgan = None;
         st.aero = None;
         st.gmr2 = None;
+        st.nbiot = None;
         st.stdc = None;
 
         match &self.decoder {
@@ -3050,6 +3070,12 @@ impl Worker {
                 st.scatter = v.scatter.clone();
                 st.symbol_rate = Some(crate::gmr2::BIT_RATE / 2.0);
                 st.gmr2 = Some(v);
+            }
+            Decoder::Nbiot(n) => {
+                let v = n.view();
+                st.message = v.message.clone();
+                st.scatter = v.scatter.clone();
+                st.nbiot = Some(v);
             }
             Decoder::Stdc(c) => {
                 let v = c.view();

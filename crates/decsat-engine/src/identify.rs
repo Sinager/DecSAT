@@ -344,6 +344,16 @@ pub fn names_bgan(hint: &str) -> bool {
     hint.contains("Inmarsat BGAN")
 }
 
+/// A [`Verdict::NotDvbS2`] hint names an NB-IoT carrier (both its
+/// synchronisation signals found: the NB-IoT decoder reads it).
+pub fn names_nbiot(hint: &str) -> bool {
+    hint.contains("NB-IoT")
+}
+
+/// Occupied bandwidths looked at for an NB-IoT carrier (180 kHz), Hz: one
+/// with some of its band faded, up to one with a neighbour in the VFO.
+const NBIOT_BAND_HZ: std::ops::RangeInclusive<f64> = 120e3..=320e3;
+
 /// A [`Verdict::NotDvbS2`] hint names a TPC unique word found: tpc_2964's
 /// or Comtech TPC 7/8's (the TPC decoder reads either).
 pub fn names_tpc(hint: &str) -> bool {
@@ -1615,6 +1625,30 @@ fn identify_with(x: &[Iq], rate: f64, bandwidth: Option<f64>, beacons: bool) -> 
         && let Some(a) = crate::aero::look(x, rate, width, band.center_hz)
     {
         return aero_identification(a, &band);
+    }
+    // An NB-IoT carrier: OFDM, so none of the looks below fits it (some read
+    // QAM). Its synchronisation signals are looked for at the band's middle
+    // and, for a neighbour can pull that, at the VFO's.
+    if beacons
+        && NBIOT_BAND_HZ.contains(&band.bandwidth_hz)
+        && let Some(n) = [band.center_hz, 0.0]
+            .into_iter()
+            .find_map(|f| decsat_nbiot::look(x, rate, f))
+    {
+        let mut id = Identification::bare(
+            Verdict::NotDvbS2 {
+                hint: format!(
+                    "NB-IoT carrier (3GPP, OFDM, 12 × 15 kHz), cell {} — the NB-IoT decoder \
+                     reads its system information",
+                    n.pci
+                ),
+            },
+            n.carrier_hz,
+            band.snr_db,
+            band.bandwidth_hz,
+        );
+        id.carrier_locked = true;
+        return id;
     }
     // A satellite beacon: a residual carrier with telemetry phase-modulated
     // on it (a subcarrier's sidebands either side, or bi-phase data).

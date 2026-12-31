@@ -131,13 +131,14 @@ pub(crate) fn decoder_by_name(name: &str) -> Result<DecoderKind> {
         "bgan" | "inmarsat" => DecoderKind::Bgan,
         "aero" => DecoderKind::Aero,
         "gmr2" | "gmr2+" | "isatphone" => DecoderKind::Gmr2,
+        "nbiot" | "nb-iot" | "ntn" => DecoderKind::Nbiot,
         "stdc" | "std-c" | "inmarsat-c" => DecoderKind::Stdc,
         "beacon" | "tlm" | "telemetry" => DecoderKind::Beacon,
         "p3" | "p3-beacon" | "qo100" | "ao40" => DecoderKind::P3Beacon,
         "hs" | "hs-beacon" | "hsmodem" | "multimedia" => DecoderKind::HsBeacon,
         "barker" | "b11" | "barker-tdm" => DecoderKind::BarkerTdm,
         other => bail!(
-            "unknown decoder `{other}` (id, ip, ts, dvbs, tpc, cdm600, cdm570, trunk, auto, fastlink, viterbi, cid, psk, tdma, is19, bgan, aero, gmr2, stdc, beacon, p3, hs, barker)"
+            "unknown decoder `{other}` (id, ip, ts, dvbs, tpc, cdm600, cdm570, trunk, auto, fastlink, viterbi, cid, psk, tdma, is19, bgan, aero, gmr2, nbiot, stdc, beacon, p3, hs, barker)"
         ),
     })
 }
@@ -726,6 +727,9 @@ pub(crate) fn report(st: &VfoStatus) {
     }
     if let Some(v) = &st.gmr2 {
         print_gmr2(v);
+    }
+    if let Some(v) = &st.nbiot {
+        print_nbiot(v);
     }
     if let Some(v) = &st.stdc {
         print_stdc(v);
@@ -2753,6 +2757,32 @@ fn print_stdc(v: &decsat_engine::stdc::StdcView) {
     }
     for l in &v.lines {
         println!("  [{:7.2} s] {}", l.seconds, l.text);
+    }
+}
+
+/// An NB-IoT carrier's cell and the system information it broadcasts.
+fn print_nbiot(v: &decsat_engine::nbiot::NbiotView) {
+    println!(
+        "NB-IoT: carrier {:+.0} Hz, Es/N0 {:.1} dB · MIB {} good {} bad · SIB1 {} good {} bad · SI {} good {} bad",
+        v.carrier_hz,
+        v.es_n0_db,
+        v.mib_good,
+        v.mib_bad,
+        v.sib1_good,
+        v.sib1_bad,
+        v.si_good,
+        v.si_bad
+    );
+    if let Some(pci) = v.pci {
+        let n = |x: Option<u16>| x.map_or("?".into(), |x| x.to_string());
+        print!("  cell PCI {pci} · SFN {} · HSFN {}", n(v.sfn), n(v.hsfn));
+        match v.load {
+            Some(l) => println!(" · {:.1} % of the free subframes in use", 100.0 * l),
+            None => println!(),
+        }
+    }
+    for l in &v.lines {
+        println!("  [{:7.2} s] {:5} {}", l.seconds, l.title, l.text);
     }
 }
 

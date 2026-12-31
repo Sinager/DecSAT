@@ -1,7 +1,7 @@
 <!-- made by CasualArclamp -->
 # DecSAT manual: Inmarsat L band
 
-This page describes the Inmarsat decoders: GMR-2+, Classic Aero and Inmarsat-C. [Back to the README](../../README.md).
+This page describes the Inmarsat decoders: GMR-2+, Classic Aero, Inmarsat-C and NB-IoT by satellite. [Back to the README](../../README.md).
 
 ## Inmarsat GMR-2+ (IsatPhone, L band)
 
@@ -30,6 +30,37 @@ carriers.
 
 ```bash
 decsat decode gmr2_ch88.cf32 --decoder gmr2 --offset=980 --bandwidth 60000 --fast
+```
+
+## NB-IoT by satellite (NB-NTN, L band)
+
+The decoder is **NB-IoT** (`nbiot` on the command line). Put a 200 kHz VFO
+on the carrier. Its width is almost that of a BGAN carrier, but it is a
+different signal: OFDM with twelve subcarriers of 15 kHz (3GPP Release 17).
+The carrier search finds it by its synchronisation signals and shows one
+green bracket. A click on the bracket starts the decoder. Survey and `scan`
+find it too. The search can need some seconds, and until then a cell with
+little traffic can show as many narrow carriers. If a weak carrier gets no
+bracket, make the VFO by hand.
+
+The decoder decodes only what the cell broadcasts to all terminals:
+
+- The **cell identity** (PCI), from the synchronisation signals.
+- **MIB-NB**: the frame number and the type of deployment.
+- **SIB1-NB**: the network (MCC-MNC), the tracking area, the cell, the band,
+  and if the cell is for satellite terminals only.
+- **SIB2-NB**: paging, reference signal power, random access channel.
+- **SIB31-NB**: the position and velocity of the satellite, and the delay
+  between the network and the satellite. The card shows the point under the
+  satellite. Thus you can identify it.
+
+DecSAT does not decode paging, NPDCCH or the traffic of terminals. The card
+shows only how many of the free subframes have power in them. For carriers
+inside an LTE carrier (in-band), the decoder reads only the MIB-NB.
+
+```bash
+decsat decode capture_512000Sps.cf32 --decoder nbiot --bandwidth 200000 --fast
+decsat scan capture_1024000Sps.cf32 --decode --only nbiot
 ```
 
 ## Inmarsat Classic Aero (L band)
