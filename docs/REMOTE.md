@@ -13,7 +13,7 @@ port 5262). The server is receive only: nothing in it opens a transmit path.
 Smart mode runs every decoder (since protocol 2). What a decoder makes
 comes back to the client:
 
-- its **card**: everything the local card shows (BGAN, Aero, GMR-2+,
+- its **card**: everything the local card shows (BGAN, Aero, IDP, GMR-2+,
   Inmarsat-C, the beacons, TDMA, CID, IS-19, FEC's IP, E1 and voice
   figures, …);
 - its **sound**: a decoder on the server plays as it would locally, but its

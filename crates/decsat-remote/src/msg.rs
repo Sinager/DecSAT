@@ -369,6 +369,7 @@ pub struct Views {
     pub aero: Option<decsat_engine::aero::AeroView>,
     pub gmr2: Option<decsat_engine::gmr2::Gmr2View>,
     pub stdc: Option<decsat_engine::stdc::StdcView>,
+    pub idp: Option<decsat_engine::idp::IdpView>,
 }
 
 /// The views compare by their encoding (some of their types have no `==`):

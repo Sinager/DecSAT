@@ -657,6 +657,9 @@ fn localise(v: &mut Views, server_dir: &str, local: &Path) {
     if let Some(b) = &mut v.bgan {
         file(&mut b.recording);
     }
+    if let Some(d) = &mut v.idp {
+        file(&mut d.recording);
+    }
     if let Some(f) = &mut v.fec {
         file(&mut f.raw_file);
         file(&mut f.user_file);
@@ -945,6 +948,7 @@ fn vfo_status(w: VfoWire, ts: Option<TsView>, v: &LocalVfo) -> VfoStatus {
         aero: views.aero,
         gmr2: views.gmr2,
         stdc: views.stdc,
+        idp: views.idp,
     }
 }
 

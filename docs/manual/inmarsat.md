@@ -1,7 +1,7 @@
 <!-- made by CasualArclamp -->
 # DecSAT manual: Inmarsat L band
 
-This page describes the Inmarsat decoders: GMR-2+, Classic Aero and Inmarsat-C. [Back to the README](../../README.md).
+This page describes the Inmarsat decoders: GMR-2+, Classic Aero, Inmarsat-C and IsatData Pro. [Back to the README](../../README.md).
 
 ## Inmarsat GMR-2+ (IsatPhone, L band)
 
@@ -385,3 +385,85 @@ The LES TDMs carry private messages to ships. The EGC broadcasts are
 public, but in many countries it is an offence to use or disclose the
 contents of private radio messages (in the US, 47 U.S.C. §605; in the UK, the Wireless Telegraphy Act 2006). Find out what the law
 in your country allows.
+
+## Inmarsat IsatData Pro (IDP, L band)
+
+The decoder is **Inmarsat IsatData Pro** (`idp` on the command line).
+IsatData Pro is a service for messages, tracking and telemetry (ORBCOMM and
+SkyWave terminals). The decoder reads the bursts that go from the satellite
+to the terminals. It **measures** the bursts and reads their signalling.
+**It does not decode the messages**: their error-correction code,
+interleaver and scrambler are not public.
+
+There are two types of carrier near 1540 MHz:
+
+- **IDP**: bursts of 0.5 s, about 4 kHz wide. Use a VFO of 8 kHz.
+- **Wide bursts**: bursts of 62 or 125 ms, 10 or 20 kHz wide. There are
+  three kinds in one group. Put a VFO of 30 kHz on the centre of the 20 kHz
+  bursts. These bursts are most likely OGx, the successor of IDP. No public
+  document says so, thus DecSAT shows `OGx?`.
+
+The carrier can be up to 1.5 kHz (IDP) or 3.5 kHz (wide bursts) from the
+centre of the VFO.
+
+The card shows:
+
+- The **C/N0** and the **MER** of the strong bursts, and a bar. The colour
+  is relative to the MER that the service needs (about 5 dB).
+- The number of strong and weak bursts. The limit is a MER of 10 dB. The
+  satellite most likely sends the weak bursts to its other beams.
+- The errors in the **unique word**. This is a measurement of the raw bit
+  errors that does not need the messages.
+- A **counter** of the network. IDP counts periods of 32 s, from 0 to 31.
+  The wide bursts count frames of 5 s, from 0 to 15.
+- The **5 s cycle** as a strip, with a block for each slot. Below it, each
+  slot has a line. Hold the pointer on the line to see the signalling word.
+- A warning if **samples were lost**. The bursts keep to a grid, so a step
+  in their timing shows a gap in the signal.
+
+The **signalling word** is different for each carrier. It is also different
+between the strong and the weak bursts of one carrier. In the wide bursts,
+its first 16 bits identify the carrier. A `?` is a bit that is not sure or
+that changes from burst to burst.
+
+```bash
+decsat decode capture_17655Sps.cf32 --decoder idp --bandwidth 8000 --fast
+decsat scan capture_1024000Sps.cf32 --decode --only idp --out dir
+```
+
+**Record** writes `…_idp_{time}.jsonl`: one JSON record for each burst.
+On the command line, `--out DIR` records.
+
+| Field | Meaning |
+|---|---|
+| `record` | `burst` |
+| `seconds` | The start of the burst, in seconds of signal since the VFO started |
+| `format` | `idp`, `wide-8k-short`, `wide-8k-long` or `wide-16k` |
+| `symbol_rate` | In Bd |
+| `carrier_offset_hz` | From the centre of the VFO |
+| `cn0_dbhz`, `mer_db` | The C/N0 and the MER |
+| `strong` | True if the MER is 10 dB or more |
+| `uw_errors`, `uw_bits` | The bits of the unique word that were wrong, and its length |
+| `signalling` | The signalling word |
+| `frame_5s`, `period_32s` | The counters, or null |
+
+Do not rely on the signalling word and the counters of a record with a low
+`mer_db`.
+
+For example, to list the C/N0 of the strong bursts against time:
+
+```bash
+jq -r 'select(.strong) | [.seconds,.cn0_dbhz,.mer_db,.uw_errors] | @tsv' dir/*_idp_*.jsonl
+```
+
+### How sure this is
+
+The modulation, the symbol rate and the 0.5 s bursts of IDP are in a public
+test specification. All the other data comes from measurements on recordings
+of one satellite (Alphasat, 25° E) between 1539.9 and 1540.2 MHz. The
+meaning of the words and counters is a deduction. If the decoder finds
+nothing on another satellite, a recording of a carrier is useful.
+
+DecSAT does not decode two carriers near these: the IDP Bulletin Board
+(BPSK, 1250 Bd, bursts of 2 s) and an OQPSK carrier of 2000 Bd with bursts
+of 1 s.

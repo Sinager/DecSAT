@@ -275,7 +275,7 @@ enum Command {
         /// Live radios default to HackRF 2, Airspy 6, Fobos 8, SDRplay 8, Pluto 4 MS/s.
         #[arg(long)]
         rate: Option<f64>,
-        /// Decoder: id, ip, ns4, ts, dvbs, tpc, cdm600, cdm570, trunk, auto, fastlink, viterbi, cid, psk, tdma, pool, is19, bgan, aero, gmr2, stdc (Inmarsat-C), beacon, p3 (QO-100's PSK beacon).
+        /// Decoder: id, ip, ns4, ts, dvbs, tpc, cdm600, cdm570, trunk, auto, fastlink, viterbi, cid, psk, tdma, pool, is19, bgan, aero, gmr2, stdc (Inmarsat-C), idp (IsatData Pro), beacon, p3 (QO-100's PSK beacon).
         #[arg(long, default_value = "id")]
         decoder: String,
         /// VFO centre relative to the capture's centre, Hz.
@@ -1157,6 +1157,7 @@ fn scan_vfo(
     let bw = match kind {
         DecoderKind::Bgan => bw.max(decsat_engine::bgan::spec::BGAN_VFO_BW),
         DecoderKind::Stdc => bw.max(STDC_VFO_BW),
+        DecoderKind::Idp => decsat_engine::idp::vfo_width(symbol_rate),
         // Its own width, not the room there is: in a wider VFO the
         // receiver takes in the channels 5 kHz either side and never locks.
         DecoderKind::Aero => decsat_engine::aero::vfo_width(symbol_rate),
@@ -1190,6 +1191,10 @@ fn decoders_for(ident: &decsat_engine::Identification) -> Vec<decsat_engine::Dec
         // An Inmarsat-C TDM (its unique word found).
         Verdict::NotDvbS2 { hint } if decsat_engine::names_stdc(hint) => {
             vec![DecoderKind::Stdc]
+        }
+        // Inmarsat IsatData Pro's bursts (their unique word found).
+        Verdict::NotDvbS2 { hint } if decsat_engine::names_idp(hint) => {
+            vec![DecoderKind::Idp]
         }
         // An Inmarsat Classic Aero channel (its checksums good).
         Verdict::NotDvbS2 { hint } if decsat_engine::names_aero(hint) => {
@@ -1612,6 +1617,20 @@ mod tests {
         let vfo = |rs| scan_vfo("#0".into(), 0.0, 2e3, DecoderKind::Aero, Some(rs), None);
         assert_eq!(vfo(600.0).bandwidth_hz, 4000.0);
         assert_eq!(vfo(5250.0).bandwidth_hz, 12_000.0);
+    }
+
+    #[test]
+    fn isatdata_pro_bursts_get_the_idp_decoder() {
+        let mut id = bgan_ident();
+        id.verdict = decsat_engine::Verdict::NotDvbS2 {
+            hint: "OQPSK, Inmarsat IsatData Pro bursts, the IDP decoder reads them (their \
+                   unique word was found)"
+                .into(),
+        };
+        assert_eq!(decoders_for(&id), vec![DecoderKind::Idp]);
+        let vfo = |rs| scan_vfo("#0".into(), 0.0, 2e3, DecoderKind::Idp, Some(rs), None);
+        assert_eq!(vfo(3000.0).bandwidth_hz, 8000.0);
+        assert_eq!(vfo(16_000.0).bandwidth_hz, 30_000.0);
     }
 
     #[test]

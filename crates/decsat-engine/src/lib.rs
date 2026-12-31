@@ -20,6 +20,7 @@ pub mod floor;
 pub mod frontend;
 pub mod gmr2;
 pub mod identify;
+pub mod idp;
 pub mod period;
 pub mod plan_feed;
 pub mod programme;
@@ -64,7 +65,7 @@ pub use fec::{
 pub use frontend::{Engine, EngineOptions, FrontStatus, STRONG_INPUT_DBFS, SourceState};
 pub use identify::{
     ConstellationGuess, Identification, RateSource, Verdict, identify, identify_in, names_aero,
-    names_beacon, names_bgan, names_is19, names_is19_call, names_stdc, names_tpc,
+    names_beacon, names_bgan, names_idp, names_is19, names_is19_call, names_stdc, names_tpc,
 };
 pub use programme::ProgrammeView;
 pub use psk::PskDemod;

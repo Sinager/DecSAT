@@ -473,6 +473,16 @@ pub fn badge(s: &VfoSettings, st: Option<&VfoStatus>) -> String {
             Some(c) if !c.searching => "STDC · no frames".into(),
             _ => "STDC searching".into(),
         },
+        // "IDP · 59.3 dB-Hz": the bursts' C/N0; "OGx?" for the wider ones.
+        DecoderKind::Idp => match &st.idp {
+            Some(d) if d.locked => format!(
+                "{} · {:.1} dB-Hz",
+                if d.wide { "OGx?" } else { "IDP" },
+                d.cn0_dbhz
+            ),
+            Some(d) if !d.searching => "IDP · no strong bursts".into(),
+            _ => "IDP searching".into(),
+        },
         // "BGAN 12.4 dB · 87 %": Es/N0 and the share of blocks that decoded.
         DecoderKind::Bgan => match &st.bgan {
             Some(b) if b.rx.locked && b.rx.blocks_total > 0 => format!(

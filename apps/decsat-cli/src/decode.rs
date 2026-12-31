@@ -132,12 +132,13 @@ pub(crate) fn decoder_by_name(name: &str) -> Result<DecoderKind> {
         "aero" => DecoderKind::Aero,
         "gmr2" | "gmr2+" | "isatphone" => DecoderKind::Gmr2,
         "stdc" | "std-c" | "inmarsat-c" => DecoderKind::Stdc,
+        "idp" | "isatdata" | "ogx" => DecoderKind::Idp,
         "beacon" | "tlm" | "telemetry" => DecoderKind::Beacon,
         "p3" | "p3-beacon" | "qo100" | "ao40" => DecoderKind::P3Beacon,
         "hs" | "hs-beacon" | "hsmodem" | "multimedia" => DecoderKind::HsBeacon,
         "barker" | "b11" | "barker-tdm" => DecoderKind::BarkerTdm,
         other => bail!(
-            "unknown decoder `{other}` (id, ip, ts, dvbs, tpc, cdm600, cdm570, trunk, auto, fastlink, viterbi, cid, psk, tdma, is19, bgan, aero, gmr2, stdc, beacon, p3, hs, barker)"
+            "unknown decoder `{other}` (id, ip, ts, dvbs, tpc, cdm600, cdm570, trunk, auto, fastlink, viterbi, cid, psk, tdma, is19, bgan, aero, gmr2, stdc, idp, beacon, p3, hs, barker)"
         ),
     })
 }
@@ -729,6 +730,9 @@ pub(crate) fn report(st: &VfoStatus) {
     }
     if let Some(v) = &st.stdc {
         print_stdc(v);
+    }
+    if let Some(v) = &st.idp {
+        print_idp(v);
     }
     if let Some(v) = &st.p3 {
         print_p3(v);
@@ -2750,6 +2754,47 @@ fn print_stdc(v: &decsat_engine::stdc::StdcView) {
     }
     if let Some(p) = &v.records {
         println!("  packets and messages recorded to {}", p.display());
+    }
+    for l in &v.lines {
+        println!("  [{:7.2} s] {}", l.seconds, l.text);
+    }
+}
+
+/// IsatData Pro's bursts: their quality, the slots of the cycle and the log.
+fn print_idp(v: &decsat_engine::idp::IdpView) {
+    println!("IsatData Pro: {}", v.message);
+    if v.strong + v.weak == 0 {
+        return;
+    }
+    let kinds: Vec<String> = v.kinds.iter().map(|(k, n)| format!("{k} {n}")).collect();
+    println!(
+        "  carrier {:+.1} Hz · strong bursts: {} · unique word {} of {} bits wrong · 5 s frame {} · 32 s period {} · {} timing step(s)",
+        v.carrier_hz,
+        if kinds.is_empty() {
+            "-".into()
+        } else {
+            kinds.join(", ")
+        },
+        v.uw_errors,
+        v.uw_bits,
+        v.frame.map_or("-".into(), |n| n.to_string()),
+        v.period.map_or("-".into(), |n| n.to_string()),
+        v.time_jumps
+    );
+    for s in &v.slots {
+        println!(
+            "  slot {:4.2} s  {:8}  {:3} bursts  C/N0 {:4.1} dB-Hz  MER {:4.1} dB  {}  {}",
+            s.at_s,
+            s.format,
+            s.bursts,
+            s.cn0_dbhz,
+            s.mer_db,
+            if s.strong { "      " } else { "(weak)" },
+            s.word
+        );
+    }
+    if let Some((p, n)) = &v.recording {
+        println!("  {n} bursts recorded to {}", p.display());
     }
     for l in &v.lines {
         println!("  [{:7.2} s] {}", l.seconds, l.text);

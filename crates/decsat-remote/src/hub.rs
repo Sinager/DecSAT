@@ -781,6 +781,7 @@ fn views_of(s: &VfoStatus) -> Views {
         aero: s.aero.clone(),
         gmr2: s.gmr2.clone(),
         stdc: s.stdc.clone(),
+        idp: s.idp.clone(),
     }
 }
 

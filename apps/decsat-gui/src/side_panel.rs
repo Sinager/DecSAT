@@ -291,6 +291,8 @@ pub fn show(ui: &mut Ui, inp: &SideInput, new_decoder: &mut DecoderKind) -> Vec<
         gmr2_card(ui, &st, vfo_rf);
     } else if v.settings.decoder == DecoderKind::Stdc {
         stdc_card(ui, &st, vfo_rf);
+    } else if v.settings.decoder == DecoderKind::Idp {
+        idp_card(ui, &st, vfo_rf);
     } else {
         // Every other mode: the same header, with what it has to show.
         mode_card(ui, v, &st, vfo_rf);
@@ -6200,6 +6202,7 @@ fn mode_title(decoder: DecoderKind) -> &'static str {
         DecoderKind::Aero => "Inmarsat Aero",
         DecoderKind::Gmr2 => "Inmarsat GMR-2+",
         DecoderKind::Stdc => "Inmarsat-C",
+        DecoderKind::Idp => "Inmarsat IDP",
         DecoderKind::PskSymbols => "PSK",
         DecoderKind::Tdma => "TDMA",
         DecoderKind::ReturnPool => "Return pool",
@@ -7098,6 +7101,229 @@ fn stdc_card(ui: &mut Ui, st: &VfoStatus, vfo_rf: Option<f64>) {
                 }),
         );
     }
+}
+
+/// IsatData Pro's colour.
+const IDP: Color32 = Color32::from_rgb(214, 160, 255);
+
+/// The MER (dB) of IsatData Pro's bursts at which their rate-½ code is near
+/// its end: Eb/N0 about 2.3 dB, the network's own test point (37.1 dB-Hz).
+const IDP_LEAST_MER: f32 = 5.3;
+
+/// An Inmarsat IsatData Pro VFO's card, in the GMR-2+ card's layout: the
+/// title bar; the C/N0 big, with the MER beside it and its bar; the bursts,
+/// the unique words' errors and the network's counters; the 5 s cycle drawn
+/// with its slots; then each slot's figures and signalling word.
+fn idp_card(ui: &mut Ui, st: &VfoStatus, vfo_rf: Option<f64>) {
+    let grey = ui.visuals().weak_text_color();
+    let strong = ui.visuals().strong_text_color();
+    let Some(d) = &st.idp else {
+        title_bar(ui, "INMARSAT IDP", grey, None, None, vfo_rf, false);
+        ui.label(RichText::new("starting…").weak());
+        return;
+    };
+    let colour = match (d.searching, d.locked) {
+        (false, true) => IDP,
+        (false, false) => IDP.gamma_multiply(0.55),
+        _ => grey,
+    };
+    title_bar(
+        ui,
+        if d.wide {
+            "INMARSAT IDP · WIDE (OGx?)"
+        } else {
+            "INMARSAT IDP"
+        },
+        colour,
+        st.symbol_rate,
+        None,
+        vfo_rf.map(|f| f + if d.strong > 0 { d.carrier_hz } else { 0.0 }),
+        d.strong > 0,
+    );
+
+    // ---- the C/N0 and the MER
+    let locked = d.locked && d.strong > 0;
+    let mer = locked.then_some(d.mer_db);
+    let mer_colour = margin_colour(mer.map(|m| m - IDP_LEAST_MER));
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(if locked {
+                format!("{:.1} dB-Hz", d.cn0_dbhz)
+            } else {
+                "–".into()
+            })
+            .monospace()
+            .size(22.0)
+            .color(if locked { colour } else { grey }),
+        );
+        if let Some(m) = mer {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(RIGHT_PAD);
+                ui.label(
+                    RichText::new(format!("{m:+5.1} dB"))
+                        .monospace()
+                        .size(16.0)
+                        .color(mer_colour),
+                );
+            });
+        }
+    })
+    .response
+    .on_hover_text(
+        "The C/N0 and the MER of the strong bursts: those of the beam you are in. \
+         IsatData Pro is a messaging service for tracking and telemetry. DecSAT measures \
+         its bursts and reads their signalling words; it does not decode the messages.",
+    );
+    let (rect, _) =
+        ui.allocate_exact_size(vec2(ui.available_width() - RIGHT_PAD, 8.0), Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(2), ui.visuals().extreme_bg_color);
+    if let Some(m) = mer {
+        let x = rect.left() + rect.width() * (m / 25.0).clamp(0.0, 1.0);
+        p.rect_filled(
+            egui::Rect::from_min_max(rect.min, pos2(x, rect.max.y)),
+            CornerRadius::same(2),
+            mer_colour,
+        );
+    }
+
+    let row = |ui: &mut Ui, key: &str, value: String| {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(key).monospace().size(12.0).color(grey));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(RIGHT_PAD);
+                ui.label(RichText::new(value).monospace().size(12.0).color(strong));
+            });
+        })
+        .response
+    };
+    ui.add_space(4.0);
+    if d.too_narrow || d.searching {
+        ui.label(RichText::new(&d.message).size(12.0).weak());
+        return;
+    }
+    row(
+        ui,
+        "bursts",
+        format!("{} strong · {} weak", d.strong, d.weak),
+    )
+    .on_hover_text(
+        "Weak bursts (MER under 10 dB) are most likely sent to other beams of the satellite.",
+    );
+    row(
+        ui,
+        "unique word",
+        format!("{} of {} bits wrong", d.uw_errors, d.uw_bits),
+    );
+    let counter = |n: Option<u8>| n.map_or("–".into(), |n| n.to_string());
+    row(
+        ui,
+        "counters",
+        if d.wide {
+            format!("5 s frame {} of 16", counter(d.frame))
+        } else {
+            format!("32 s period {} of 32", counter(d.period))
+        },
+    )
+    .on_hover_text(
+        "The network's own counters, found by measurement: 5 s frames 0–15 in the wide \
+         bursts, 32 s periods 0–31 in IDP's.",
+    );
+    if d.time_jumps > 0 {
+        ui.label(
+            RichText::new(format!(
+                "samples lost: the bursts' timing stepped {} time(s)",
+                d.time_jumps
+            ))
+            .size(12.0)
+            .color(ui.visuals().warn_fg_color),
+        );
+    }
+
+    // ---- the 5 s cycle and its slots
+    ui.add_space(2.0);
+    ui.separator();
+    idp_cycle(ui, d, colour);
+    for s in &d.slots {
+        let text = format!(
+            "{:4.2} s {:<8} {:4.1} dB-Hz {:4.1} dB",
+            s.at_s, s.format, s.cn0_dbhz, s.mer_db
+        );
+        ui.label(
+            RichText::new(text)
+                .monospace()
+                .size(12.0)
+                .color(if s.strong { strong } else { grey }),
+        )
+        .on_hover_ui(|ui| {
+            ui.label(format!("{} bursts · signalling word:", s.bursts));
+            ui.label(RichText::new(&s.word).monospace());
+            ui.label(
+                RichText::new(
+                    "It differs between carriers and between beams. “?”: not sure, or \
+                     changing from burst to burst.",
+                )
+                .weak(),
+            );
+        });
+    }
+    let last: Vec<String> = d
+        .lines
+        .iter()
+        .rev()
+        .take(12)
+        .map(|l| format!("[{:.1} s] {}", l.seconds, l.text))
+        .collect();
+    if let Some(l) = d.lines.last() {
+        ui.add(egui::Label::new(RichText::new(&l.text).size(11.0).weak()).truncate())
+            .on_hover_text(last.join("\n"));
+    }
+}
+
+/// The 5 s cycle as a strip, a block for each slot in use: bright for the
+/// strong ones, dim for the weak. IDP's bursts and each of the wider kinds
+/// have a line of their own.
+fn idp_cycle(ui: &mut Ui, d: &decsat_engine::idp::IdpView, colour: Color32) {
+    let mut kinds: Vec<&str> = d.slots.iter().map(|s| s.format.as_str()).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    if kinds.is_empty() {
+        return;
+    }
+    const LINE: f32 = 9.0;
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(
+            ui.available_width() - RIGHT_PAD,
+            LINE * kinds.len() as f32 + 2.0,
+        ),
+        Sense::hover(),
+    );
+    let p = ui.painter().with_clip_rect(rect);
+    p.rect_filled(rect, CornerRadius::same(2), ui.visuals().extreme_bg_color);
+    let cycle = decsat_engine::idp::CYCLE_S;
+    let x = |s: f64| rect.left() + rect.width() * (s / cycle) as f32;
+    let tick = egui::Stroke::new(1.0, ui.visuals().weak_text_color().gamma_multiply(0.3));
+    for s in 1..cycle as usize {
+        p.vline(x(s as f64), rect.y_range(), tick);
+    }
+    for s in &d.slots {
+        let line = kinds.iter().position(|k| *k == s.format).unwrap_or(0) as f32;
+        let top = rect.top() + 1.0 + LINE * line;
+        let shade = colour.gamma_multiply(if s.strong { 1.0 } else { 0.35 });
+        // A slot over the cycle's end shows at its start too.
+        for from in [s.at_s, s.at_s - cycle] {
+            let block = egui::Rect::from_min_max(
+                pos2(x(from), top + 1.0),
+                pos2(x(from + s.length_s).max(x(from) + 2.0), top + LINE - 1.0),
+            );
+            p.rect_filled(block, CornerRadius::same(1), shade);
+        }
+    }
+    response.on_hover_text(format!(
+        "The network's 5 s cycle, from left to right (where it begins is not known). \
+         Bright: strong bursts; dim: weak ones. Lines, from the top: {}.",
+        kinds.join(", ")
+    ));
 }
 
 /// Inmarsat Aero's colour (the title bar, the channel's name).

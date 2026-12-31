@@ -128,7 +128,8 @@ once*). For each carrier, the survey does these steps:
 2. It starts the decoder for the signal type. A DVB-S2 carrier gets the
    GSE/IP decoder. A BGAN forward carrier gets the BGAN decoder. An
    Inmarsat-C carrier gets the Inmarsat-C decoder. An Inmarsat Classic
-   Aero channel gets the Aero decoder. An IS-19 DAMA outbound
+   Aero channel gets the Aero decoder. IsatData Pro bursts get the IDP
+   decoder. An IS-19 DAMA outbound
    gets its own decoder, and a beacon with telemetry the beacon decoder.
    Bursts get the TDMA burst analyser. A modem
    carrier (TPC 2964, the K = 7 code, a FastLink, or plain BPSK or QPSK)
@@ -309,6 +310,13 @@ of the signal, and a minimum of two signal units must be good. The name
 comes after about 8 s, as for Inmarsat-C. The VFO must not be wider than
 40 kHz. A click on its bracket, the survey and `scan --decode` then run the
 Aero decoder on it (see [Inmarsat](inmarsat.md#inmarsat-classic-aero-l-band)).
+
+Identify names **Inmarsat IsatData Pro** bursts, and the wider bursts of
+the same network, by their unique word. The strong bursts can be 2.5 s
+apart, so a VFO with bursts that has no name after the first look gets a
+second look after 6 s. The VFO must not be wider than 60 kHz. A click on
+its bracket, the survey and `scan --decode` then run the IDP decoder on it
+(see [Inmarsat](inmarsat.md#inmarsat-isatdata-pro-idp-l-band)).
 
 For the other signals, Identify looks for fingerprints of proprietary
 waveforms:
