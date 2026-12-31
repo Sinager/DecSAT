@@ -281,7 +281,10 @@ pub fn parse(b: &[u8; 23]) -> SiMessage {
         _ => {
             let identities = parse_paging(body);
             if identities.is_empty() {
-                SiMessage::Other { kind, body: body.to_vec() }
+                SiMessage::Other {
+                    kind,
+                    body: body.to_vec(),
+                }
             } else {
                 SiMessage::Paging { kind, identities }
             }
@@ -350,7 +353,11 @@ pub fn describe(m: &SiMessage) -> String {
         SiMessage::Other { body, .. } => hex(body),
         SiMessage::Paging { kind, identities } => format!(
             "paging (type 0x{kind:02X}) · {}",
-            identities.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(", ")
+            identities
+                .iter()
+                .map(|i| i.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
     }
 }

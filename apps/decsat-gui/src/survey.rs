@@ -203,6 +203,8 @@ pub fn pick(ident: &Identification) -> Result<DecoderKind, Outcome> {
         Verdict::NotDvbS2 { hint } if decsat_engine::names_nbiot(hint) => Ok(DecoderKind::Nbiot),
         // An Inmarsat-C TDM (its unique word found).
         Verdict::NotDvbS2 { hint } if decsat_engine::names_stdc(hint) => Ok(DecoderKind::Stdc),
+        // Inmarsat IsatData Pro's bursts (their unique word found).
+        Verdict::NotDvbS2 { hint } if decsat_engine::names_idp(hint) => Ok(DecoderKind::Idp),
         // An Inmarsat Classic Aero channel (its checksums good).
         Verdict::NotDvbS2 { hint } if decsat_engine::names_aero(hint) => Ok(DecoderKind::Aero),
         // A TDMA carrier's bursts: the burst analyser reads them.
@@ -236,12 +238,15 @@ pub fn vfo_width(kind: DecoderKind, bw: f64, symbol_rate: Option<f64>) -> f64 {
         DecoderKind::BganNarrow => bw.max(decsat_engine::bgan::f80t1q::F80T1Q_VFO_BW),
         DecoderKind::Aero => decsat_engine::aero::vfo_width(symbol_rate),
         DecoderKind::Nbiot => bw.max(decsat_engine::nbiot::VFO_BW),
+        // Room for the bursts' group, and none for the carriers beside it.
+        DecoderKind::Idp => decsat_engine::idp::vfo_width(symbol_rate),
         _ => bw,
     }
 }
 
 /// The decoder has locked: DVB-S2 frames decoded; BGAN blocks decoded; an
-/// Aero channel's checksums good; an NB-IoT cell's MIB-NB read; a
+/// Aero channel's checksums good; an NB-IoT cell's MIB-NB read;
+/// IsatData Pro's bursts found; a
 /// modem's code locked and (TPC 2964) its payload's format known.
 fn decoded(kind: DecoderKind, s: &VfoSettings, st: &VfoStatus) -> bool {
     match kind {
@@ -250,6 +255,7 @@ fn decoded(kind: DecoderKind, s: &VfoSettings, st: &VfoStatus) -> bool {
         DecoderKind::BganNarrow => st.bgan_narrow.as_ref().is_some_and(|b| b.blocks_ok > 0),
         DecoderKind::Aero => st.aero.as_ref().is_some_and(|a| a.crc_good > 0),
         DecoderKind::Nbiot => st.nbiot.as_ref().is_some_and(|n| n.mib_good > 0),
+        DecoderKind::Idp => st.idp.as_ref().is_some_and(|d| d.strong > 0),
         _ => Caps::of(s, st).model.is_some(),
     }
 }
@@ -706,12 +712,17 @@ fn result(
             .or(p.ident.as_ref().and_then(|i| i.symbol_rate)),
         what: p.ident.as_ref().map_or(String::new(), |i| i.summary()),
         decoder: run.map(|r| r.0),
-        // (DVB-S2, BGAN and Aero have no modem model: the decoder names them.)
+        // (DVB-S2, BGAN, Aero and IDP have no modem model: the decoder names
+        // them.)
         model: caps.model.or(run
             .filter(|r| {
                 matches!(
                     r.0,
-                    DecoderKind::Dvbs2Ip | DecoderKind::Bgan | DecoderKind::BganNarrow | DecoderKind::Aero
+                    DecoderKind::Dvbs2Ip
+                        | DecoderKind::Bgan
+                        | DecoderKind::BganNarrow
+                        | DecoderKind::Aero
+                        | DecoderKind::Idp
                 ) && outcome == Outcome::Decoded
             })
             .map(|r| r.0)),
@@ -843,6 +854,28 @@ mod tests {
             ..Default::default()
         });
         assert!(decoded(DecoderKind::Aero, &s, &st));
+    }
+
+    #[test]
+    fn isatdata_pro_bursts_get_the_idp_decoder() {
+        let mut id = bgan_ident();
+        id.verdict = Verdict::NotDvbS2 {
+            hint: "OQPSK, Inmarsat IsatData Pro bursts, the IDP decoder reads them (their \
+                   unique word was found)"
+                .into(),
+        };
+        assert_eq!(pick(&id), Ok(DecoderKind::Idp));
+        // The whole group of the wider bursts, or the one IDP carrier.
+        assert_eq!(vfo_width(DecoderKind::Idp, 12e3, Some(8000.0)), 30e3);
+        assert_eq!(vfo_width(DecoderKind::Idp, 12e3, Some(3000.0)), 8e3);
+        let s = VfoSettings::new("t", 0.0, 8e3, DecoderKind::Idp);
+        let mut st = VfoStatus::default();
+        assert!(!decoded(DecoderKind::Idp, &s, &st));
+        st.idp = Some(decsat_engine::idp::IdpView {
+            strong: 1,
+            ..Default::default()
+        });
+        assert!(decoded(DecoderKind::Idp, &s, &st));
     }
 
     #[test]

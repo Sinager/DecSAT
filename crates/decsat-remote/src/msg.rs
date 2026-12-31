@@ -371,6 +371,7 @@ pub struct Views {
     pub gmr2: Option<decsat_engine::gmr2::Gmr2View>,
     pub nbiot: Option<decsat_nbiot::NbiotView>,
     pub stdc: Option<decsat_engine::stdc::StdcView>,
+    pub idp: Option<decsat_engine::idp::IdpView>,
 }
 
 /// The views compare by their encoding (some of their types have no `==`):

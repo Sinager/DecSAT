@@ -34,7 +34,7 @@ identified each carrier without help.*
 | **DVB-CID** carrier ID | The modulator ID, position, telephone number and text |
 | **TDMA bursts**, the Intelsat 19 DAMA outbound | The burst layout, slots, frames and terminals. The call signalling |
 | **Satellite beacons** | Frequency, drift and C/N0. Telemetry frames (IRIG 106, CCSDS) |
-| **Inmarsat** Classic Aero, GMR-2+ (IsatPhone) and Inmarsat-C (STD-C) | ACARS, ADS-C and voice. Sync and System Information. Messages to ships and EGC broadcasts: DecSAT decodes the text (IA5, ITA2), or it classifies the message as binary or likely encrypted |
+| **Inmarsat** Classic Aero, GMR-2+ (IsatPhone), Inmarsat-C (STD-C) and IsatData Pro (IDP) | ACARS, ADS-C and voice. Sync and System Information. The quality, slots and signalling words of the IDP bursts (not their messages). Messages to ships and EGC broadcasts: DecSAT decodes the text (IA5, ITA2), or it classifies the message as binary or likely encrypted |
 | **NB-IoT** and NB-NTN (3GPP, 180 kHz), for example Skylo's carriers in the L band | The cell, the network, the system information (MIB-NB, SIB1-NB, SIB2-NB) and the satellite's position (SIB31-NB) |
 | **QO-100 PSK beacon**, Barker-11 spread BPSK, NovelSat NS4 (eight QPSK modes) | Frames, text and BBFRAMEs |
 | **Other PSK, APSK and QAM carriers** | A symbol file and a text search |
@@ -106,7 +106,7 @@ the decoder in the side bar.
 | [Descramblers](docs/manual/descramblers.md) | The descrambler search after the FEC, and how to set a descrambler |
 | [TDMA](docs/manual/tdma.md) | TDMA bursts, the Intelsat 19 DAMA outbound |
 | [Beacons](docs/manual/beacons.md) | Satellite beacons and telemetry, the Ku-band beacon list, the QO-100 PSK beacon |
-| [Inmarsat](docs/manual/inmarsat.md) | GMR-2+, Classic Aero, Inmarsat-C and NB-IoT by satellite |
+| [Inmarsat](docs/manual/inmarsat.md) | GMR-2+, Classic Aero, Inmarsat-C, IsatData Pro and NB-IoT by satellite |
 | [Transmit](docs/manual/transmit.md) | The transmit panel and the `decsat-tx` application |
 | [Command line](docs/manual/cli.md) | Examples of `decsat` commands |
 | [Radios](docs/manual/radios.md) | HackRF One, Fobos SDR, Airspy, Pluto, the SDR++ server |

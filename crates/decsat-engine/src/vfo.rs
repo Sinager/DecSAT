@@ -112,7 +112,7 @@ pub enum DecoderKind {
     Bgan,
     /// Inmarsat BGAN narrow forward bearer (F80T1Q4B): QPSK, 33.6 kBd, ~42 kHz,
     /// turbo rate 1/3..0.87, 4 blocks/frame. Signalling channel (BulletinBoard).
-    BganNarrow,   
+    BganNarrow,
     /// Inmarsat Classic Aero (DecAero's receiver, [`crate::aero`]): the
     /// channel named by itself — P at 600, 1200 or 10500 bit/s, R and T
     /// bursts, C voice at 8400 or 21000 bit/s — then its signalling, ACARS
@@ -158,13 +158,17 @@ pub enum DecoderKind {
     Spectrum,
     /// Inmarsat-C (STD-C) forward channel ([`crate::stdc`]): the NCS
     /// common channel or an LES TDM, 1200 Bd BPSK, decoded to frames.
-    /// Last, so the variants before it keep their numbers on the remote
-    /// wire (postcard encodes a variant by its index).
     Stdc,
+    /// Inmarsat IsatData Pro forward bursts and the same network's wider
+    /// ones, most likely OGx ([`crate::idp`]): their quality, slots and
+    /// signalling words; the payload is not decoded. Last, so the variants
+    /// before it keep their numbers on the remote wire (postcard encodes a
+    /// variant by its index).
+    Idp,
 }
 
 impl DecoderKind {
-    pub const ALL: [DecoderKind; 38] = [
+    pub const ALL: [DecoderKind; 39] = [
         DecoderKind::Identify,
         DecoderKind::Dvbs2Ip,
         DecoderKind::Dvbs2Ts,
@@ -189,6 +193,7 @@ impl DecoderKind {
         DecoderKind::Gmr2,
         DecoderKind::Nbiot,
         DecoderKind::Stdc,
+        DecoderKind::Idp,
         DecoderKind::PskSymbols,
         DecoderKind::Tdma,
         DecoderKind::ReturnPool,
@@ -230,13 +235,16 @@ impl DecoderKind {
             }
             DecoderKind::BarkerTdm => "Barker-11 spread BPSK (15.15 kBd TDM) → frames, data blocks",
             DecoderKind::Bgan => "Inmarsat BGAN forward (16-QAM turbo) → payload, IP, findings",
-            DecoderKind::BganNarrow => "Inmarsat BGAN narrow  forward (F80T1Q4B QPSK turbo) → signalling BCtPDUs",
+            DecoderKind::BganNarrow => {
+                "Inmarsat BGAN narrow  forward (F80T1Q4B QPSK turbo) → signalling BCtPDUs"
+            }
             DecoderKind::Aero => "Inmarsat Aero (P, R/T, C) → ACARS, ADS-C, voice",
             DecoderKind::Gmr2 => {
                 "Inmarsat GMR-2+ (IsatPhone) 50 kHz carrier → sync, System Information"
             }
             DecoderKind::Nbiot => "NB-IoT / NB-NTN (3GPP, 180 kHz) → cell, system information",
             DecoderKind::Stdc => "Inmarsat-C (STD-C) 1200 Bd TDM → frames",
+            DecoderKind::Idp => "Inmarsat IsatData Pro (IDP, OGx) → bursts, slots, signalling",
             DecoderKind::PskSymbols => "Generic PSK → symbols (.bin) + code search",
             DecoderKind::Tdma => "TDMA bursts (layout, slots, terminals)",
             DecoderKind::ReturnPool => "Return pool (Mx-DMA / MF-TDMA: layout, frame, outbound)",
@@ -282,6 +290,7 @@ impl DecoderKind {
             DecoderKind::Gmr2 => "gmr2",
             DecoderKind::Nbiot => "nbiot",
             DecoderKind::Stdc => "stdc",
+            DecoderKind::Idp => "idp",
             DecoderKind::PskSymbols => "psk",
             DecoderKind::Tdma => "tdma",
             DecoderKind::ReturnPool => "return-pool",
@@ -410,6 +419,7 @@ impl DecoderKind {
                 | DecoderKind::Gmr2
                 | DecoderKind::Nbiot
                 | DecoderKind::Stdc
+                | DecoderKind::Idp
         )
     }
 
@@ -439,6 +449,7 @@ impl DecoderKind {
             DecoderKind::Gmr2 => "GMR2",
             DecoderKind::Nbiot => "NBIOT",
             DecoderKind::Stdc => "STDC",
+            DecoderKind::Idp => "IDP",
             DecoderKind::PskSymbols => "PSK",
             DecoderKind::Tdma => "TDMA",
             DecoderKind::ReturnPool => "POOL",
@@ -850,6 +861,8 @@ pub struct VfoStatus {
     pub nbiot: Option<decsat_nbiot::NbiotView>,
     /// Inmarsat-C: the carrier, its frames and the log.
     pub stdc: Option<crate::stdc::StdcView>,
+    /// Inmarsat IsatData Pro: the bursts' quality, slots and signalling.
+    pub idp: Option<crate::idp::IdpView>,
 }
 
 /// A running demodulator's carrier loop, for display.
@@ -1277,6 +1290,8 @@ enum Decoder {
     Nbiot(Box<decsat_nbiot::NbiotSession>),
     /// Inmarsat-C: an NCS common channel or LES TDM.
     Stdc(Box<crate::stdc::StdcSession>),
+    /// Inmarsat IsatData Pro: forward bursts.
+    Idp(Box<crate::idp::IdpSession>),
     /// A satellite beacon: the receiver, and its files while recording.
     Beacon {
         rx: Box<crate::beacon::BeaconRx>,
@@ -1696,7 +1711,9 @@ impl Worker {
             DecoderKind::Bgan => Decoder::Bgan(Box::new(decsat_bgan::session::BganSession::new(
                 ddc.out_rate(),
             ))),
-            DecoderKind::BganNarrow => Decoder::BganNarrow(Box::new(decsat_bgan::session_narrow::NarrowSession::new(ddc.out_rate()))),
+            DecoderKind::BganNarrow => Decoder::BganNarrow(Box::new(
+                decsat_bgan::session_narrow::NarrowSession::new(ddc.out_rate()),
+            )),
             DecoderKind::Gmr2 => {
                 Decoder::Gmr2(Box::new(crate::gmr2::Gmr2Session::new(ddc.out_rate())))
             }
@@ -1706,6 +1723,7 @@ impl Worker {
             DecoderKind::Stdc => {
                 Decoder::Stdc(Box::new(crate::stdc::StdcSession::new(ddc.out_rate())))
             }
+            DecoderKind::Idp => Decoder::Idp(Box::new(crate::idp::IdpSession::new(ddc.out_rate()))),
             DecoderKind::Aero => Decoder::Aero(Box::new(crate::aero::AeroSession::new(
                 ddc.out_rate(),
                 s.bandwidth_hz,
@@ -2140,9 +2158,9 @@ impl Worker {
                 *heard += self.bb.len();
                 if buf.len() >= *target {
                     let id = identify_in(buf, out_rate, Some(self.settings.bandwidth_hz));
-                    // DVB-S2, an Inmarsat-C TDM by its unique word, or an Aero
-                    // channel by its checksums: sure already, no longer
-                    // listen needed.
+                    // DVB-S2, an Inmarsat-C TDM or IsatData Pro's bursts by
+                    // their unique words, or an Aero channel by its
+                    // checksums: sure already, no longer listen needed.
                     // At 1200 Bd, the unique-word test's listen first.
                     let stdc_n = (STDC_LISTEN_S * out_rate) as usize;
                     // DVB-S2 found at 1200 Bd in a look too short for the
@@ -2156,6 +2174,7 @@ impl Worker {
                             crate::names_stdc(hint)
                                 || crate::names_aero(hint)
                                 || crate::names_nbiot(hint)
+                                || crate::names_idp(hint)
                         }
                         _ => false,
                     };
@@ -2597,6 +2616,15 @@ impl Worker {
                 // The session reads the frames' packets itself.
                 c.take_frames();
             }
+            Decoder::Idp(d) => {
+                let tag = format!(
+                    "{}-{}",
+                    self.settings.name.replace(' ', "_"),
+                    crate::rf::freq_tag(self.settings.offset_hz)
+                );
+                d.set_recording(self.settings.record, &self.settings.record_dir, &tag);
+                d.push(&self.bb);
+            }
             Decoder::Aero(a) => {
                 let tag = format!(
                     "{}-{}",
@@ -2833,6 +2861,7 @@ impl Worker {
         st.gmr2 = None;
         st.nbiot = None;
         st.stdc = None;
+        st.idp = None;
 
         match &self.decoder {
             Decoder::Identify {
@@ -3102,6 +3131,17 @@ impl Worker {
                 }
                 st.stdc = Some(v);
             }
+            Decoder::Idp(d) => {
+                let v = d.view();
+                st.message = v.message.clone();
+                st.scatter = v.scatter.clone();
+                st.symbol_rate = (v.strong > 0).then_some(v.symbol_rate);
+                if let Some((p, n)) = &v.recording {
+                    st.recording = Some((p.clone(), *n));
+                    st.recording_active = true;
+                }
+                st.idp = Some(v);
+            }
             Decoder::Aero(a) => {
                 let mut v = a.view();
                 // Measured on a recording: a 2 kHz VFO (5 kS/s of IQ) names
@@ -3153,12 +3193,12 @@ impl Worker {
                 v.skipped_s = self.bgan_skipped_s;
                 v.overflow_s = self.bgan_overflow_s;
                 st.bgan = Some(v);
-			}
-			Decoder::BganNarrow(b) => {
-				let v = b.view();
-				st.scatter = v.constellation.clone();
-				st.bgan_narrow = Some(v);
-			}
+            }
+            Decoder::BganNarrow(b) => {
+                let v = b.view();
+                st.scatter = v.constellation.clone();
+                st.bgan_narrow = Some(v);
+            }
             Decoder::Beacon { rx, files } => {
                 let v = rx.view();
                 st.progress = if rx.progress() < 1.0 {

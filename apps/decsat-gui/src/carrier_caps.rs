@@ -46,6 +46,7 @@ pub fn model_tag(k: DecoderKind) -> Option<&'static str> {
         DecoderKind::BganNarrow => "BGAN-N",
         DecoderKind::Aero => "AERO",
         DecoderKind::Nbiot => "NB-IoT",
+        DecoderKind::Idp => "IDP",
         _ => return None,
     })
 }

@@ -6721,3 +6721,28 @@ card show them in words. Before, both were hex in the text.
 - **The VFO settings** have a **play calls** box for the Aero decoder. It is
   on by default. When it is cleared, a call that plays stops at once.
 - **`decode --decoder aero`** plays the call as before, but not with `--fast`.
+
+## Inmarsat IsatData Pro (IDP) bursts (2026-12-31)
+
+`DecoderKind::Idp` (`decsat-engine/src/idp.rs`) finds, demodulates and
+measures the forward bursts of IsatData Pro, and the wider bursts of the
+same network. It has a card, a CLI report, JSON records, and Identify,
+`scan --decode` and the survey name the carriers. It is the last variant on
+the remote wire, and `PROTO` is 8.
+
+- **From a document:** OQPSK, 3000 Bd, RRC 0.5, 0.5 s bursts, a 5 s block
+  (Square Peg DC-390304).
+- **Measured:** the unique words, the places of the signalling bits, the
+  burst lengths, the two counters, and all of the wider bursts (8 and 16
+  kBd). That those are OGx is a deduction.
+- **Checked** on nine recordings of Alphasat (1539.9 to 1540.2 MHz): no
+  errors in the unique words of the strong bursts. Both counters had the
+  values that earlier recordings predicted. `scan --decode` on a 1.024 MS/s
+  capture named and decoded all six carriers (three IDP, three groups).
+- **Synthetic:** the bit errors at Eb/N0 = 4 dB are near OQPSK's own.
+- **One recording had lost 0.56 s**, which the decoder reports as a step in
+  the timing.
+- **Not done:** the messages (their code, interleaver and scrambler are not
+  known), the Bulletin Board carrier (BPSK 1250 Bd), a 2000 Bd OQPSK carrier
+  beside it.
+- **Not tested:** other satellites, a live radio, the remote client.

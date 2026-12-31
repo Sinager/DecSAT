@@ -296,6 +296,40 @@ pub fn names_aero(hint: &str) -> bool {
     hint.contains("Inmarsat Classic Aero")
 }
 
+/// A [`Verdict::NotDvbS2`] hint names Inmarsat IsatData Pro's bursts, or the
+/// same network's wider ones (their unique word found: the IDP decoder
+/// reads them).
+pub fn names_idp(hint: &str) -> bool {
+    hint.contains("Inmarsat IsatData Pro")
+}
+
+/// What Identify says of IsatData Pro's bursts, from the best one's.
+fn idp_identification(f: crate::idp::Found, band: &crate::BandEstimate) -> Identification {
+    let kind = if f.wide {
+        "wider bursts of the Inmarsat IsatData Pro network (most likely OGx)"
+    } else {
+        "Inmarsat IsatData Pro bursts"
+    };
+    let mut id = Identification::bare(
+        Verdict::NotDvbS2 {
+            hint: format!(
+                "OQPSK, {kind}, the IDP decoder reads them (their unique word was found)"
+            ),
+        },
+        f.carrier_hz,
+        band.snr_db,
+        band.bandwidth_hz,
+    );
+    id.symbol_rate = Some(f.symbol_rate);
+    id.symbol_rate_source = Some(RateSource::Timing);
+    id.constellation = Some(ConstellationGuess::Qpsk);
+    id.carrier_offset_hz = Some(0.0);
+    id.mer_db = Some(f.mer_db);
+    id.carrier_locked = true;
+    id.symbols = f.scatter;
+    id
+}
+
 /// Whether an Identify VFO's result is worth a look as long as the Aero
 /// test needs ([`STDC_LISTEN_S`], the same second look): a carrier slow
 /// enough, in a VFO narrow enough.
@@ -307,6 +341,10 @@ pub fn aero_candidate(rs: Option<f64>, vfo_bandwidth_hz: f64) -> bool {
 /// 21000 bit/s one's 10.5 kBd, with room for a poor estimate (a 600 bit/s
 /// channel in a 20 kHz VFO measured up to 20 kBd).
 const AERO_MAX_RS: f64 = 25_000.0;
+
+/// The fastest symbol rate Identify may measure on IsatData Pro's bursts, Bd:
+/// the widest are 16 kBd, with room for a poor estimate.
+const IDP_MAX_RS: f64 = 40_000.0;
 
 /// What Identify says of an Aero channel, from what the receiver read.
 fn aero_identification(a: crate::aero::Found, band: &crate::BandEstimate) -> Identification {
@@ -412,7 +450,9 @@ pub struct Identification {
     /// Named a beacon, but in a VFO narrow enough for an Inmarsat-C TDM
     /// and from a look too short for its unique word (or at a rate of
     /// its): the VFO looks again at [`STDC_LISTEN_S`]. Kept apart from
-    /// `symbol_rate`, which stays the beacon's (none).
+    /// `symbol_rate`, which stays the beacon's (none). Also set on bursts
+    /// that may be IsatData Pro's, from a look too short to hold one of
+    /// its strong ones.
     #[serde(skip)]
     pub stdc_look_again: bool,
 }
@@ -1586,7 +1626,18 @@ pub fn identify(x: &[Iq], rate: f64) -> Identification {
 /// bins scatter only ~0.15 dB, so a low percentile is the true floor whenever
 /// the VFO has any noise at its edges.
 pub fn identify_in(x: &[Iq], rate: f64, bandwidth: Option<f64>) -> Identification {
-    identify_with(x, rate, bandwidth, true)
+    let mut id = identify_with(x, rate, bandwidth, true);
+    // IsatData Pro's strong bursts can be 2.5 s apart: bursts not named in a
+    // shorter look, in a VFO that may hold them, are looked at again.
+    if let Verdict::NotDvbS2 { hint } = &id.verdict
+        && id.bursts.is_some()
+        && !names_idp(hint)
+        && bandwidth.is_some_and(|b| b <= crate::idp::LOOK_MAX_HZ)
+        && (x.len() as f64) < crate::idp::LISTEN_S * rate
+    {
+        id.stdc_look_again = true;
+    }
+    id
 }
 
 /// [`identify_in`], with the beacon test or without.
@@ -1649,6 +1700,15 @@ fn identify_with(x: &[Iq], rate: f64, bandwidth: Option<f64>, beacons: bool) -> 
         );
         id.carrier_locked = true;
         return id;
+    }
+    // Inmarsat IsatData Pro's bursts, by a whole unique word: as sure, and
+    // the looks below read them as TDMA, or as a carrier when one fills the
+    // look.
+    if beacons
+        && band.symbol_rate_hz <= IDP_MAX_RS
+        && let Some(f) = crate::idp::look(x, rate, width, band.center_hz)
+    {
+        return idp_identification(f, &band);
     }
     // A satellite beacon: a residual carrier with telemetry phase-modulated
     // on it (a subcarrier's sidebands either side, or bi-phase data).
@@ -3167,6 +3227,32 @@ mod tests {
         if let Verdict::NotDvbS2 { hint } = &id.verdict {
             assert!(!names_bgan(hint), "{hint}");
         }
+    }
+
+    /// IsatData Pro's bursts are named by their unique word, with their own
+    /// rate and centre; a short look that misses them asks for another.
+    #[test]
+    fn names_isatdata_pro_bursts() {
+        use crate::idp::tests::idp_signal;
+        let rate = 20_000.0;
+        let x = idp_signal(rate, 4.0, 700.0, 58.0);
+        let id = identify_in(&x, rate, Some(12_000.0));
+        match &id.verdict {
+            Verdict::NotDvbS2 { hint } => {
+                assert!(
+                    names_idp(hint) && !names_stdc(hint) && !names_aero(hint),
+                    "{hint}"
+                );
+            }
+            v => panic!("{v:?}"),
+        }
+        assert_eq!(id.symbol_rate, Some(3000.0));
+        assert!(
+            (id.center_offset_hz - 700.0).abs() < 5.0,
+            "{}",
+            id.center_offset_hz
+        );
+        assert!(!id.stdc_look_again);
     }
 
     /// Inmarsat-C as on air: 1200 Bd BPSK of square pulses (`uw` true:

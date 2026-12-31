@@ -25,8 +25,8 @@ mod freq_display;
 mod freqplan;
 mod hs_card;
 mod lnb;
-mod nbiot_card;
 mod narrow_card;
+mod nbiot_card;
 mod orbit;
 mod p3_card;
 mod player;
@@ -83,7 +83,7 @@ fn main() -> eframe::Result {
             eprintln!("decsat-gui: {e}");
             eprintln!(
                 "usage: decsat-gui [capture] [--hackrf MHZ | --fobos MHZ | --airspy MHZ | --sdrplay MHZ | --remote HOST[:PORT] [--remote-radio KEY] [--remote-dumb] | --sdrpp HOST[:PORT] [--net-mhz MHZ]] [--rate MSPS] [--lo MHZ] [--plan FILE.json] [--claim-carriers] \
-                 [--claim-auto] [--vfo-at OFFSET_HZ[:BW_HZ]] [--decoder id|ip|ts|dvbs|tpc|cdm600|cdm570|trunk|auto|fastlink|viterbi|cid|is19|bgan|aero|gmr2|nbiot|stdc|beacon|p3|psk|tdma|pool|rec|spec[,…]] [--beacons] [--about] \
+                 [--claim-auto] [--vfo-at OFFSET_HZ[:BW_HZ]] [--decoder id|ip|ts|dvbs|tpc|cdm600|cdm570|trunk|auto|fastlink|viterbi|cid|is19|bgan|aero|gmr2|nbiot|stdc|idp|beacon|p3|psk|tdma|pool|rec|spec[,…]] [--beacons] [--about] \
                  [--select N] [--view LO_HZ:HI_HZ] [--after SECS] [--screenshot OUT.png] [--ts-viewer] [--radar-scope] [--radar-range NM] \
                  [--radar-track HEX] [--play-audio] [--survey] [--tx-panel] [--radio-panel] [--remote-panel] [--bias-tee] [--decimate N] [--panel-scroll PX] [--lo-high] [--flip] [--amp] [--lna DB] [--vga DB] [--wireshark] [--session-log] [--biss-key KEY] [--watch] [--watch-after S]"
             );

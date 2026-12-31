@@ -413,7 +413,12 @@ impl Gmr2Session {
                     if let Some((a, b, q)) = decode_hms(&r) {
                         self.view.hms_last = Some((a, b));
                         let syms = Arc::make_mut(&mut self.hms_syms);
-                        syms.push_back(HmsSym { seconds: t, a, b, quality: q });
+                        syms.push_back(HmsSym {
+                            seconds: t,
+                            a,
+                            b,
+                            quality: q,
+                        });
                         while syms.len() > HMS_KEPT {
                             syms.pop_front();
                         }
@@ -519,7 +524,11 @@ impl Gmr2Session {
             SiMessage::Si3(s) => self.view.si3 = Some(s.clone()),
             SiMessage::Si2(s) => self.view.si2 = Some(s.clone()),
             SiMessage::Si9(s) => self.view.si9 = Some(*s),
-            SiMessage::BeamMap { segment, beam, body } => {
+            SiMessage::BeamMap {
+                segment,
+                beam,
+                body,
+            } => {
                 self.segments.insert(*segment);
                 self.beams
                     .insert(*segment, (*beam, body.get(2..).unwrap_or(&[]).to_vec()));
@@ -881,7 +890,13 @@ mod hms_tests {
             .map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap())
             .collect();
         (0..n)
-            .map(|i| if (bytes[i / 8] >> (7 - i % 8)) & 1 == 1 { -1.0 } else { 1.0 })
+            .map(|i| {
+                if (bytes[i / 8] >> (7 - i % 8)) & 1 == 1 {
+                    -1.0
+                } else {
+                    1.0
+                }
+            })
             .collect()
     }
 

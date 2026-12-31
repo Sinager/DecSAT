@@ -783,6 +783,7 @@ fn views_of(s: &VfoStatus) -> Views {
         gmr2: s.gmr2.clone(),
         nbiot: s.nbiot.clone(),
         stdc: s.stdc.clone(),
+        idp: s.idp.clone(),
     }
 }
 
